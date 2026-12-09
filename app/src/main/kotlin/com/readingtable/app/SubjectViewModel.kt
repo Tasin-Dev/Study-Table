@@ -1,3 +1,4 @@
+
 package com.readingtable.app
 
 import android.app.Application
@@ -11,23 +12,89 @@ import kotlinx.coroutines.launch
 
 class SubjectViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val database = AppDatabase.get(application)
+
     private val repository = SubjectRepository(
-        AppDatabase.get(application).subjectDao()
+        database.subjectDao(),
+        database.collectionDao()
     )
 
-    private val subjectFlow: Flow<List<Subject>?> = repository.subjects
-
-    // null = still loading from the database, empty list = loaded but no subjects
-    val subjects: StateFlow<List<Subject>?> = subjectFlow.stateIn(
+    val subjects: StateFlow<List<Subject>?> = repository.subjects.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = null
     )
 
-    fun createSubject(name: String, colorIndex: Int) {
-        if (name.isBlank()) return
+    fun collectionsFor(subjectId: Long): Flow<List<Collection>> {
+        return repository.collectionsFor(subjectId)
+    }
+
+    // Subjects
+
+    fun createSubject(
+        name: String,
+        colorIndex: Int,
+        onResult: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repository.create(name, colorIndex)
+            onResult(repository.createSubject(name, colorIndex))
+        }
+    }
+
+    fun renameSubject(
+        id: Long,
+        name: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(repository.renameSubject(id, name))
+        }
+    }
+
+    fun updateSubjectColor(id: Long, colorIndex: Int) {
+        viewModelScope.launch {
+            repository.updateSubjectColor(id, colorIndex)
+        }
+    }
+
+    fun deleteSubject(id: Long) {
+        viewModelScope.launch {
+            repository.deleteSubject(id)
+        }
+    }
+
+    // Collections
+
+    fun createCollection(
+        subjectId: Long,
+        name: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(repository.createCollection(subjectId, name))
+        }
+    }
+
+    fun renameCollection(
+        collectionId: Long,
+        subjectId: Long,
+        name: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(
+                repository.renameCollection(
+                    collectionId,
+                    subjectId,
+                    name
+                )
+            )
+        }
+    }
+
+    fun deleteCollection(id: Long) {
+        viewModelScope.launch {
+            repository.deleteCollection(id)
         }
     }
 }
