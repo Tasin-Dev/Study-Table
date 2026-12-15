@@ -9,98 +9,38 @@ import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
 import android.os.ParcelFileDescriptor
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import androidx.core.view.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-// ---------------------------------------------------------------------------
-// Documents the reader can show (PDF through the platform PdfRenderer,
-// images through BitmapFactory). No extra libraries are needed.
-// ---------------------------------------------------------------------------
+// Documents the reader can show (PDF via PdfRenderer, images via BitmapFactory).
 interface ReaderDoc {
     // height / width of every page
     val aspects: FloatArray
@@ -113,7 +53,6 @@ class PdfReaderDoc private constructor(
     private val renderer: PdfRenderer,
     override val aspects: FloatArray
 ) : ReaderDoc {
-
     private val mutex = Mutex()
 
     @Volatile
@@ -129,9 +68,7 @@ class PdfReaderDoc private constructor(
                         val page = renderer.openPage(index)
                         try {
                             val width = widthPx.coerceAtLeast(1)
-                            val height = (width * page.height / page.width.toFloat())
-                                .toInt()
-                                .coerceAtLeast(1)
+                            val height = (width * page.height / page.width.toFloat()).toInt().coerceAtLeast(1)
                             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                             bitmap.eraseColor(android.graphics.Color.WHITE)
                             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -152,16 +89,8 @@ class PdfReaderDoc private constructor(
         closed = true
         CoroutineScope(Dispatchers.IO).launch {
             mutex.withLock {
-                try {
-                    renderer.close()
-                } catch (e: Throwable) {
-                    // ignore
-                }
-                try {
-                    descriptor.close()
-                } catch (e: Throwable) {
-                    // ignore
-                }
+                try { renderer.close() } catch (e: Throwable) { }
+                try { descriptor.close() } catch (e: Throwable) { }
             }
         }
     }
@@ -185,16 +114,8 @@ class PdfReaderDoc private constructor(
                     }
                     PdfReaderDoc(opened, pdf, aspects)
                 } catch (e: Throwable) {
-                    try {
-                        renderer?.close()
-                    } catch (x: Throwable) {
-                        // ignore
-                    }
-                    try {
-                        descriptor?.close()
-                    } catch (x: Throwable) {
-                        // ignore
-                    }
+                    try { renderer?.close() } catch (x: Throwable) { }
+                    try { descriptor?.close() } catch (x: Throwable) { }
                     null
                 }
             }
@@ -224,9 +145,7 @@ class ImageReaderDoc private constructor(
                     decoded
                 } else {
                     val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
-                    val rotated = Bitmap.createBitmap(
-                        decoded, 0, 0, decoded.width, decoded.height, matrix, true
-                    )
+                    val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
                     if (rotated !== decoded) decoded.recycle()
                     rotated
                 }
@@ -273,9 +192,7 @@ suspend fun openReaderDoc(file: File, kind: String): ReaderDoc? {
     return if (kind == "pdf") PdfReaderDoc.open(file) else ImageReaderDoc.open(file)
 }
 
-// ---------------------------------------------------------------------------
 // Reader themes
-// ---------------------------------------------------------------------------
 enum class ReaderTheme(val label: String, val background: Color, val filter: ColorFilter?) {
     Paper("Paper", Color(0xFFE6E3DA), null),
     Sepia(
@@ -311,6 +228,9 @@ enum class ReaderTheme(val label: String, val background: Color, val filter: Col
 private const val READER_PREFS = "reading_table_prefs"
 private const val KEY_READER_THEME = "reader_theme"
 
+// If the page turn looks wrong (the page swells toward you instead of folding away), change this to -1f.
+private const val FLIP_SIGN = 1f
+
 private fun findActivity(context: Context): Activity? {
     var current = context
     while (current is ContextWrapper) {
@@ -320,28 +240,17 @@ private fun findActivity(context: Context): Activity? {
     return null
 }
 
-// ---------------------------------------------------------------------------
 // Reader screen
-// ---------------------------------------------------------------------------
 @Composable
-fun ReaderScreen(
-    vm: LibraryViewModel,
-    resourceId: Long,
-    startPageOverride: Int?,
-    onBack: () -> Unit
-) {
+fun ReaderScreen(vm: LibraryViewModel, resourceId: Long, startPageOverride: Int?, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(READER_PREFS, Context.MODE_PRIVATE) }
     var theme by remember {
         val saved = prefs.getString(KEY_READER_THEME, null)
         mutableStateOf(ReaderTheme.entries.firstOrNull { it.name == saved } ?: ReaderTheme.Paper)
     }
-
-    val resource by produceState<Resource?>(null, resourceId) {
-        value = vm.getResource(resourceId)
-    }
+    val resource by produceState<Resource?>(null, resourceId) { value = vm.getResource(resourceId) }
     val res = resource
-
     var failed by remember(resourceId) { mutableStateOf(false) }
     val doc by produceState<ReaderDoc?>(null, res?.storedName) {
         val r = res
@@ -352,30 +261,25 @@ fun ReaderScreen(
         }
     }
     val openDoc = doc
-    DisposableEffect(openDoc) {
-        onDispose { openDoc?.close() }
-    }
-
+    DisposableEffect(openDoc) { onDispose { openDoc?.close() } }
     LaunchedEffect(resourceId) { vm.markOpened(resourceId) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(theme.background)
-    ) {
+    Box(modifier = Modifier.fillMaxSize().background(theme.background)) {
         if (res != null && openDoc != null) {
-            ReaderContent(
-                vm = vm,
-                resource = res,
-                doc = openDoc,
-                startPage = startPageOverride ?: res.lastPage,
-                theme = theme,
-                onThemeChange = { next ->
-                    theme = next
-                    prefs.edit().putString(KEY_READER_THEME, next.name).apply()
-                },
-                onBack = onBack
-            )
+            HighlightHost(resourceId = res.id) {
+                ReaderContent(
+                    vm = vm,
+                    resource = res,
+                    doc = openDoc,
+                    startPage = startPageOverride ?: res.lastPage,
+                    theme = theme,
+                    onThemeChange = { next ->
+                        theme = next
+                        prefs.edit().putString(KEY_READER_THEME, next.name).apply()
+                    },
+                    onBack = onBack
+                )
+            }
         } else {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -383,11 +287,7 @@ fun ReaderScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 if (failed) {
-                    Text(
-                        "This file could not be opened.",
-                        color = if (theme == ReaderTheme.Night) Ivory else Ink,
-                        fontSize = 16.sp
-                    )
+                    Text("This file could not be opened.", color = if (theme == ReaderTheme.Night) Ivory else Ink, fontSize = 16.sp)
                     Spacer(Modifier.height(16.dp))
                     PrimaryButton("Go back", null, Modifier.padding(horizontal = 60.dp)) { onBack() }
                 } else {
@@ -411,25 +311,34 @@ private fun ReaderContent(
     val pageCount = doc.aspects.size
     val initialPage = startPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialPage)
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
     val scope = rememberCoroutineScope()
-
     var showControls by remember { mutableStateOf(true) }
-    var zoom by remember { mutableStateOf(1f) }
     var showContents by remember { mutableStateOf(false) }
+    var bookMode by remember { mutableStateOf(false) }
+
+    // Zoom state (scroll mode): screen = layout * zoom + (tx, ty).
+    // settledZoom changes only when a gesture ends, so pages re-render sharply once.
+    var zoom by remember { mutableStateOf(1f) }
+    var settledZoom by remember { mutableStateOf(1f) }
+    var tx by remember { mutableStateOf(0f) }
+    var ty by remember { mutableStateOf(0f) }
 
     val bookmarkFlow = remember(resource.id) { vm.bookmarksFor(resource.id) }
     val chapterFlow = remember(resource.id) { vm.chaptersFor(resource.id) }
     val bookmarks by bookmarkFlow.collectAsState(initial = emptyList())
     val chapters by chapterFlow.collectAsState(initial = emptyList())
-
-    val current by remember { derivedStateOf { listState.firstVisibleItemIndex } }
+    val current by remember { derivedStateOf { if (bookMode) pagerState.currentPage else listState.firstVisibleItemIndex } }
     val isBookmarked = bookmarks.any { it.pageIndex == current }
+
+    fun goToPage(page: Int) {
+        val p = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        scope.launch { if (bookMode) pagerState.scrollToPage(p) else listState.scrollToItem(p) }
+    }
 
     // Remember where the reader stopped.
     LaunchedEffect(resource.id) {
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .distinctUntilChanged()
-            .collect { page -> vm.saveLastPage(resource.id, page) }
+        snapshotFlow { current }.distinctUntilChanged().collect { page -> vm.saveLastPage(resource.id, page) }
     }
 
     // Full-screen reading: hide the system bars while the controls are hidden.
@@ -440,8 +349,7 @@ private fun ReaderContent(
         if (showControls) {
             controller?.show(WindowInsetsCompat.Type.systemBars())
         } else {
-            controller?.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller?.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose { }
@@ -449,68 +357,159 @@ private fun ReaderContent(
     DisposableEffect(Unit) {
         onDispose {
             val window = findActivity(view.context)?.window
-            if (window != null) {
-                WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
-            }
+            if (window != null) WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val density = LocalDensity.current
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val screenWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
-            val pageWidth = maxWidth * zoom
-            val bucket = ceil(zoom.toDouble()).toInt().coerceIn(1, 4)
-            val renderWidth = (screenWidthPx * bucket).toInt().coerceIn(300, 2000)
-            val horizontalState = rememberScrollState()
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val screenWidthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val bucket = ceil(settledZoom.toDouble()).toInt().coerceIn(1, 4)
+        val renderWidth = (screenWidthPx * bucket).toInt().coerceIn(300, 2000)
+        val bookRenderWidth = (screenWidthPx * 1.5f).toInt().coerceIn(300, 2000)
 
+        // Zoom to newZoom, keeping the content under `focus` where it is.
+        fun zoomTo(newZoom: Float, focus: Offset) {
+            val z1 = newZoom.coerceIn(1f, 4f)
+            if (z1 < 1.02f) {
+                zoom = 1f
+                tx = 0f
+                ty = 0f
+            } else {
+                val ratio = z1 / zoom
+                tx = (focus.x - (focus.x - tx) * ratio).coerceIn(-(z1 - 1f) * screenWidthPx, 0f)
+                ty = (focus.y - (focus.y - ty) * ratio).coerceIn(-(z1 - 1f) * heightPx, 0f)
+                zoom = z1
+            }
+        }
+
+        // Move the zoomed view. Vertical movement past the edge scrolls the pages.
+        fun panBy(dx: Float, dy: Float) {
+            tx = (tx + dx).coerceIn(-(zoom - 1f) * screenWidthPx, 0f)
+            val rawY = ty + dy
+            val clampedY = rawY.coerceIn(-(zoom - 1f) * heightPx, 0f)
+            ty = clampedY
+            val overflow = rawY - clampedY
+            if (overflow != 0f) listState.dispatchRawDelta(-overflow / zoom)
+        }
+
+        fun toggleBookMode() {
+            val target = if (bookMode) pagerState.currentPage else listState.firstVisibleItemIndex
+            zoomTo(1f, Offset.Zero)
+            settledZoom = 1f
+            bookMode = !bookMode
+            scope.launch { if (bookMode) pagerState.scrollToPage(target) else listState.scrollToItem(target) }
+        }
+
+        if (bookMode) {
+            // Book mode: one page at a time, folding like a leaf
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        // Two-finger pinch to zoom; single-finger drags still scroll.
+                    .pointerInput(screenWidthPx) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                when {
+                                    offset.x < screenWidthPx * 0.25f -> {
+                                        val target = pagerState.currentPage - 1
+                                        if (target >= 0) scope.launch { pagerState.animateScrollToPage(target) }
+                                    }
+                                    offset.x > screenWidthPx * 0.75f -> {
+                                        val target = pagerState.currentPage + 1
+                                        if (target < pageCount) scope.launch { pagerState.animateScrollToPage(target) }
+                                    }
+                                    else -> showControls = !showControls
+                                }
+                            }
+                        )
+                    }
+            ) {
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    // > 0: this page is leaving to the left (it folds over its left edge).
+                    // < 0: this page is arriving from the right (it waits underneath).
+                    val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    val folded = pageOffset.coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(if (pageOffset > 0f) 1f else 0f)
+                            .graphicsLayer {
+                                if (pageOffset > 0f) {
+                                    cameraDistance = 14f * density.density
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    translationX = pageOffset * size.width
+                                    rotationY = FLIP_SIGN * folded * 90f
+                                }
+                            }
+                    ) {
+                        BookPage(
+                            doc = doc,
+                            index = page,
+                            renderWidth = bookRenderWidth,
+                            aspect = doc.aspects[page],
+                            theme = theme,
+                            shade = folded * 0.35f,
+                            topPad = topInset + 56.dp,
+                            bottomPad = bottomInset + 96.dp
+                        )
+                    }
+                }
+            }
+        } else {
+            // Scroll mode: continuous pages with focal-point zoom
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(screenWidthPx, heightPx) {
+                        // Pinch with two fingers; drag with one finger only while zoomed.
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.changes.size >= 2) {
-                                    val change = event.calculateZoom()
-                                    if (change != 1f) {
-                                        zoom = (zoom * change).coerceIn(1f, 4f)
-                                        event.changes.forEach { it.consume() }
-                                    }
+                                val pressed = event.changes.count { it.pressed }
+                                if (pressed >= 2 || (pressed == 1 && zoom > 1.01f)) {
+                                    val zoomChange = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    val centroid = event.calculateCentroid(useCurrent = true)
+                                    if (pressed >= 2 && zoomChange != 1f) zoomTo(zoom * zoomChange, centroid)
+                                    if (pan != Offset.Zero) panBy(pan.x, pan.y)
+                                    event.changes.forEach { it.consume() }
                                 }
                             } while (event.changes.any { it.pressed })
+                            settledZoom = zoom
                         }
                     }
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = { showControls = !showControls })
+                    .pointerInput(screenWidthPx, heightPx) {
+                        detectTapGestures(
+                            onDoubleTap = { offset ->
+                                if (zoom > 1.01f) zoomTo(1f, offset) else zoomTo(2.5f, offset)
+                                settledZoom = zoom
+                            },
+                            onTap = { showControls = !showControls }
+                        )
                     }
-                    .then(
-                        if (zoom > 1.01f) Modifier.horizontalScroll(horizontalState) else Modifier
-                    )
             ) {
                 LazyColumn(
                     state = listState,
+                    userScrollEnabled = zoom <= 1.01f,
                     modifier = Modifier
-                        .width(pageWidth)
-                        .fillMaxHeight(),
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = zoom
+                            scaleY = zoom
+                            translationX = tx
+                            translationY = ty
+                        },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(
-                        top = topInset + 64.dp,
-                        bottom = bottomInset + 112.dp
-                    )
+                    contentPadding = PaddingValues(top = topInset + 64.dp, bottom = bottomInset + 112.dp)
                 ) {
                     items(pageCount) { index ->
-                        ReaderPage(
-                            doc = doc,
-                            index = index,
-                            renderWidth = renderWidth,
-                            aspect = doc.aspects[index],
-                            theme = theme
-                        )
+                        ReaderPage(doc = doc, index = index, renderWidth = renderWidth, aspect = doc.aspects[index], theme = theme)
                     }
                 }
             }
@@ -539,15 +538,11 @@ private fun ReaderContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        "Page ${current + 1} of $pageCount",
-                        color = Ivory.copy(alpha = 0.75f),
-                        fontSize = 12.sp
-                    )
+                    Text("Page ${current + 1} of $pageCount", color = Ivory.copy(alpha = 0.75f), fontSize = 12.sp)
                 }
-                HeaderButton(AppIconKind.Bookmark, filled = isBookmarked) {
-                    vm.toggleBookmark(resource.id, current)
-                }
+                HeaderButton(AppIconKind.Books, filled = bookMode) { toggleBookMode() }
+                Spacer(Modifier.width(8.dp))
+                HeaderButton(AppIconKind.Bookmark, filled = isBookmarked) { vm.toggleBookmark(resource.id, current) }
                 Spacer(Modifier.width(8.dp))
                 HeaderButton(AppIconKind.List) { showContents = true }
                 Spacer(Modifier.width(8.dp))
@@ -569,9 +564,7 @@ private fun ReaderContent(
                 if (pageCount > 1) {
                     Slider(
                         value = current.toFloat().coerceIn(0f, (pageCount - 1).toFloat()),
-                        onValueChange = { value ->
-                            scope.launch { listState.scrollToItem(value.roundToInt()) }
-                        },
+                        onValueChange = { value -> goToPage(value.roundToInt()) },
                         valueRange = 0f..(pageCount - 1).toFloat(),
                         colors = SliderDefaults.colors(
                             thumbColor = Sage,
@@ -585,17 +578,22 @@ private fun ReaderContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        HeaderButton(AppIconKind.Minus) { zoom = (zoom - 0.5f).coerceAtLeast(1f) }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "${(zoom * 100).roundToInt()}%",
-                            color = Ivory,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        HeaderButton(AppIconKind.Add) { zoom = (zoom + 0.5f).coerceAtMost(4f) }
+                    if (bookMode) {
+                        Text("Swipe or tap the edges to turn pages", color = Ivory.copy(alpha = 0.8f), fontSize = 13.sp)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HeaderButton(AppIconKind.Minus) {
+                                zoomTo(zoom - 0.5f, Offset(screenWidthPx / 2f, heightPx / 2f))
+                                settledZoom = zoom
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text("${(zoom * 100).roundToInt()}%", color = Ivory, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(10.dp))
+                            HeaderButton(AppIconKind.Add) {
+                                zoomTo(zoom + 0.5f, Offset(screenWidthPx / 2f, heightPx / 2f))
+                                settledZoom = zoom
+                            }
+                        }
                     }
                     Text(theme.label, color = Ivory.copy(alpha = 0.8f), fontSize = 13.sp)
                 }
@@ -610,7 +608,7 @@ private fun ReaderContent(
             chapters = chapters,
             bookmarks = bookmarks,
             onJump = { page ->
-                scope.launch { listState.scrollToItem(page.coerceIn(0, pageCount - 1)) }
+                goToPage(page)
                 showContents = false
             },
             onAddChapter = { title, page -> vm.addChapter(resource.id, title, page) },
@@ -622,13 +620,7 @@ private fun ReaderContent(
 }
 
 @Composable
-private fun ReaderPage(
-    doc: ReaderDoc,
-    index: Int,
-    renderWidth: Int,
-    aspect: Float,
-    theme: ReaderTheme
-) {
+private fun ReaderPage(doc: ReaderDoc, index: Int, renderWidth: Int, aspect: Float, theme: ReaderTheme) {
     var bitmap by remember(index) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(index, renderWidth) {
         val rendered = doc.render(index, renderWidth)
@@ -650,12 +642,51 @@ private fun ReaderPage(
                 colorFilter = theme.filter
             )
         }
+        PageAnnotations(index)
     }
 }
 
-// ---------------------------------------------------------------------------
+// One whole page, fitted inside the screen (book mode).
+@Composable
+private fun BookPage(
+    doc: ReaderDoc,
+    index: Int,
+    renderWidth: Int,
+    aspect: Float,
+    theme: ReaderTheme,
+    shade: Float,
+    topPad: Dp,
+    bottomPad: Dp
+) {
+    var bitmap by remember(index) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(index, renderWidth) {
+        val rendered = doc.render(index, renderWidth)
+        if (rendered != null) bitmap = rendered
+    }
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = topPad, bottom = bottomPad),
+        contentAlignment = Alignment.Center
+    ) {
+        val ratio = aspect.coerceAtLeast(0.1f)
+        val pageWidth: Dp = if (maxWidth * ratio <= maxHeight) maxWidth else maxHeight / ratio
+        Box(modifier = Modifier.width(pageWidth).height(pageWidth * ratio).background(Color.White.copy(alpha = 0.06f))) {
+            val shown = bitmap
+            if (shown != null) {
+                Image(
+                    bitmap = shown.asImageBitmap(),
+                    contentDescription = "Page ${index + 1}",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds,
+                    colorFilter = theme.filter
+                )
+            }
+            PageAnnotations(index)
+            if (shade > 0f) Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = shade)))
+        }
+    }
+}
+
 // Chapters (page-range metadata) and bookmarks
-// ---------------------------------------------------------------------------
 @Composable
 private fun ContentsDialog(
     pageCount: Int,
@@ -683,14 +714,7 @@ private fun ContentsDialog(
                 .verticalScroll(rememberScrollState())
                 .padding(22.dp)
         ) {
-            Text(
-                "Contents",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
+            Text("Contents", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(16.dp))
             SectionLabel("CHAPTERS")
             if (chapters.isEmpty()) {
@@ -698,27 +722,15 @@ private fun ContentsDialog(
             }
             chapters.forEach { chapter ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onJump(chapter.startPage) }
-                        .padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onJump(chapter.startPage) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            chapter.title,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        )
+                        Text(chapter.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text("Starts on page ${chapter.startPage + 1}", color = Muted, fontSize = 12.sp)
                     }
                     Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onDeleteChapter(chapter.id) },
+                        modifier = Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable { onDeleteChapter(chapter.id) },
                         contentAlignment = Alignment.Center
                     ) {
                         AppIcon(AppIconKind.Close, Muted, Modifier.size(16.dp))
@@ -741,7 +753,6 @@ private fun ContentsDialog(
                     title = ""
                 }
             }
-
             Spacer(Modifier.height(20.dp))
             SectionLabel("BOOKMARKS")
             if (bookmarks.isEmpty()) {
@@ -749,24 +760,12 @@ private fun ContentsDialog(
             }
             bookmarks.forEach { bookmark ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onJump(bookmark.pageIndex) }
-                        .padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onJump(bookmark.pageIndex) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Page ${bookmark.pageIndex + 1}",
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.sp
-                    )
+                    Text("Page ${bookmark.pageIndex + 1}", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                     Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onDeleteBookmark(bookmark.id) },
+                        modifier = Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable { onDeleteBookmark(bookmark.id) },
                         contentAlignment = Alignment.Center
                     ) {
                         AppIcon(AppIconKind.Close, Muted, Modifier.size(16.dp))

@@ -6,27 +6,16 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
-import androidx.room.Dao
-import androidx.room.Database
-import androidx.room.Entity
-import androidx.room.ForeignKey
-import androidx.room.Index
-import androidx.room.Insert
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Room
-import androidx.room.RoomDatabase
-import androidx.room.withTransaction
+import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-// ===========================================================================
 // Tables
-// ===========================================================================
-
 @Entity(tableName = "subjects")
 data class Subject(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -40,14 +29,7 @@ data class Subject(
 // Named StudyCollection so it never clashes with kotlin.collections.Collection.
 @Entity(
     tableName = "collections",
-    foreignKeys = [
-        ForeignKey(
-            entity = Subject::class,
-            parentColumns = ["id"],
-            childColumns = ["subjectId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
+    foreignKeys = [ForeignKey(entity = Subject::class, parentColumns = ["id"], childColumns = ["subjectId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("subjectId")]
 )
 data class StudyCollection(
@@ -56,19 +38,13 @@ data class StudyCollection(
     val name: String,
     val sortOrder: Int,
     val createdAt: Long,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val useSections: Boolean = false
 )
 
 @Entity(
     tableName = "resources",
-    foreignKeys = [
-        ForeignKey(
-            entity = StudyCollection::class,
-            parentColumns = ["id"],
-            childColumns = ["collectionId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
+    foreignKeys = [ForeignKey(entity = StudyCollection::class, parentColumns = ["id"], childColumns = ["collectionId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("collectionId")]
 )
 data class Resource(
@@ -82,19 +58,13 @@ data class Resource(
     val lastPage: Int = 0,
     val lastOpenedAt: Long? = null,
     val createdAt: Long,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    val sectionId: Long? = null
 )
 
 @Entity(
     tableName = "bookmarks",
-    foreignKeys = [
-        ForeignKey(
-            entity = Resource::class,
-            parentColumns = ["id"],
-            childColumns = ["resourceId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
+    foreignKeys = [ForeignKey(entity = Resource::class, parentColumns = ["id"], childColumns = ["resourceId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("resourceId")]
 )
 data class Bookmark(
@@ -107,14 +77,7 @@ data class Bookmark(
 // Chapters are metadata only (a title and a start page). The file is never split.
 @Entity(
     tableName = "chapters",
-    foreignKeys = [
-        ForeignKey(
-            entity = Resource::class,
-            parentColumns = ["id"],
-            childColumns = ["resourceId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
+    foreignKeys = [ForeignKey(entity = Resource::class, parentColumns = ["id"], childColumns = ["resourceId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("resourceId")]
 )
 data class Chapter(
@@ -124,24 +87,10 @@ data class Chapter(
     val startPage: Int
 )
 
-// ===========================================================================
 // Query result shapes
-// ===========================================================================
+data class SubjectSummary(val id: Long, val name: String, val colorIndex: Int, val collectionCount: Int, val resourceCount: Int)
 
-data class SubjectSummary(
-    val id: Long,
-    val name: String,
-    val colorIndex: Int,
-    val collectionCount: Int,
-    val resourceCount: Int
-)
-
-data class CollectionSummary(
-    val id: Long,
-    val subjectId: Long,
-    val name: String,
-    val resourceCount: Int
-)
+data class CollectionSummary(val id: Long, val subjectId: Long, val name: String, val useSections: Boolean, val resourceCount: Int)
 
 data class RecentResource(
     val id: Long,
@@ -152,41 +101,21 @@ data class RecentResource(
     val subjectName: String
 )
 
-data class BookmarkItem(
-    val id: Long,
-    val resourceId: Long,
-    val pageIndex: Int,
-    val resourceName: String,
-    val createdAt: Long
-)
+data class BookmarkItem(val id: Long, val resourceId: Long, val pageIndex: Int, val resourceName: String, val createdAt: Long)
 
-data class SearchHit(
-    val id: Long,
-    val title: String,
-    val subtitle: String,
-    val page: Int
-)
+data class SearchHit(val id: Long, val title: String, val subtitle: String, val page: Int)
 
-data class SearchResults(
-    val collections: List<SearchHit>,
-    val resources: List<SearchHit>,
-    val chapters: List<SearchHit>
-) {
-    val isEmpty: Boolean
-        get() = collections.isEmpty() && resources.isEmpty() && chapters.isEmpty()
+data class SearchResults(val collections: List<SearchHit>, val resources: List<SearchHit>, val chapters: List<SearchHit>) {
+    val isEmpty: Boolean get() = collections.isEmpty() && resources.isEmpty() && chapters.isEmpty()
 }
 
 data class ImportResult(val imported: Int, val failed: Int)
 
-// ===========================================================================
 // Queries
-// ===========================================================================
-
 @Dao
 interface LibraryDao {
 
-    // ---------------- Subjects ----------------
-
+    // ---- Subjects ----
     @Query(
         """
         SELECT s.id AS id, s.name AS name, s.colorIndex AS colorIndex,
@@ -218,12 +147,7 @@ interface LibraryDao {
     @Query("SELECT * FROM subjects WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     suspend fun trashedSubjects(): List<Subject>
 
-    @Query(
-        """
-        SELECT COUNT(*) FROM subjects
-        WHERE deletedAt IS NULL AND LOWER(name) = LOWER(:name) AND id != :excludeId
-        """
-    )
+    @Query("SELECT COUNT(*) FROM subjects WHERE deletedAt IS NULL AND LOWER(name) = LOWER(:name) AND id != :excludeId")
     suspend fun countActiveSubjectsByName(name: String, excludeId: Long): Int
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM subjects")
@@ -244,51 +168,25 @@ interface LibraryDao {
     @Query("DELETE FROM subjects WHERE id = :id")
     suspend fun deleteSubjectRow(id: Long)
 
-    @Query(
-        """
-        DELETE FROM bookmarks WHERE resourceId IN (
-          SELECT r.id FROM resources r
-          INNER JOIN collections c ON r.collectionId = c.id
-          WHERE c.subjectId = :subjectId)
-        """
-    )
+    @Query("DELETE FROM bookmarks WHERE resourceId IN (SELECT r.id FROM resources r INNER JOIN collections c ON r.collectionId = c.id WHERE c.subjectId = :subjectId)")
     suspend fun deleteBookmarksOfSubject(subjectId: Long)
 
-    @Query(
-        """
-        DELETE FROM chapters WHERE resourceId IN (
-          SELECT r.id FROM resources r
-          INNER JOIN collections c ON r.collectionId = c.id
-          WHERE c.subjectId = :subjectId)
-        """
-    )
+    @Query("DELETE FROM chapters WHERE resourceId IN (SELECT r.id FROM resources r INNER JOIN collections c ON r.collectionId = c.id WHERE c.subjectId = :subjectId)")
     suspend fun deleteChaptersOfSubject(subjectId: Long)
 
-    @Query(
-        """
-        DELETE FROM resources WHERE collectionId IN (
-          SELECT id FROM collections WHERE subjectId = :subjectId)
-        """
-    )
+    @Query("DELETE FROM resources WHERE collectionId IN (SELECT id FROM collections WHERE subjectId = :subjectId)")
     suspend fun deleteResourcesOfSubject(subjectId: Long)
 
     @Query("DELETE FROM collections WHERE subjectId = :subjectId")
     suspend fun deleteCollectionsOfSubject(subjectId: Long)
 
-    @Query(
-        """
-        SELECT r.storedName FROM resources r
-        INNER JOIN collections c ON r.collectionId = c.id
-        WHERE c.subjectId = :subjectId
-        """
-    )
+    @Query("SELECT r.storedName FROM resources r INNER JOIN collections c ON r.collectionId = c.id WHERE c.subjectId = :subjectId")
     suspend fun storedNamesOfSubject(subjectId: Long): List<String>
 
-    // ---------------- Collections ----------------
-
+    // ---- Collections ----
     @Query(
         """
-        SELECT c.id AS id, c.subjectId AS subjectId, c.name AS name,
+        SELECT c.id AS id, c.subjectId AS subjectId, c.name AS name, c.useSections AS useSections,
           (SELECT COUNT(*) FROM resources r
              WHERE r.collectionId = c.id AND r.deletedAt IS NULL) AS resourceCount
         FROM collections c
@@ -304,33 +202,13 @@ interface LibraryDao {
     @Query("SELECT * FROM collections WHERE id = :id")
     suspend fun getCollection(id: Long): StudyCollection?
 
-    @Query(
-        """
-        SELECT c.* FROM collections c
-        INNER JOIN subjects s ON c.subjectId = s.id
-        WHERE c.deletedAt IS NOT NULL AND s.deletedAt IS NULL
-        ORDER BY c.deletedAt DESC
-        """
-    )
+    @Query("SELECT c.* FROM collections c INNER JOIN subjects s ON c.subjectId = s.id WHERE c.deletedAt IS NOT NULL AND s.deletedAt IS NULL ORDER BY c.deletedAt DESC")
     fun observeTrashedCollections(): Flow<List<StudyCollection>>
 
-    @Query(
-        """
-        SELECT c.* FROM collections c
-        INNER JOIN subjects s ON c.subjectId = s.id
-        WHERE c.deletedAt IS NOT NULL AND s.deletedAt IS NULL
-        ORDER BY c.deletedAt DESC
-        """
-    )
+    @Query("SELECT c.* FROM collections c INNER JOIN subjects s ON c.subjectId = s.id WHERE c.deletedAt IS NOT NULL AND s.deletedAt IS NULL ORDER BY c.deletedAt DESC")
     suspend fun trashedCollections(): List<StudyCollection>
 
-    @Query(
-        """
-        SELECT COUNT(*) FROM collections
-        WHERE subjectId = :subjectId AND deletedAt IS NULL
-          AND LOWER(name) = LOWER(:name) AND id != :excludeId
-        """
-    )
+    @Query("SELECT COUNT(*) FROM collections WHERE subjectId = :subjectId AND deletedAt IS NULL AND LOWER(name) = LOWER(:name) AND id != :excludeId")
     suspend fun countActiveCollectionsByName(subjectId: Long, name: String, excludeId: Long): Int
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM collections WHERE subjectId = :subjectId")
@@ -348,20 +226,10 @@ interface LibraryDao {
     @Query("DELETE FROM collections WHERE id = :id")
     suspend fun deleteCollectionRow(id: Long)
 
-    @Query(
-        """
-        DELETE FROM bookmarks WHERE resourceId IN (
-          SELECT id FROM resources WHERE collectionId = :collectionId)
-        """
-    )
+    @Query("DELETE FROM bookmarks WHERE resourceId IN (SELECT id FROM resources WHERE collectionId = :collectionId)")
     suspend fun deleteBookmarksOfCollection(collectionId: Long)
 
-    @Query(
-        """
-        DELETE FROM chapters WHERE resourceId IN (
-          SELECT id FROM resources WHERE collectionId = :collectionId)
-        """
-    )
+    @Query("DELETE FROM chapters WHERE resourceId IN (SELECT id FROM resources WHERE collectionId = :collectionId)")
     suspend fun deleteChaptersOfCollection(collectionId: Long)
 
     @Query("DELETE FROM resources WHERE collectionId = :collectionId")
@@ -370,40 +238,17 @@ interface LibraryDao {
     @Query("SELECT storedName FROM resources WHERE collectionId = :collectionId")
     suspend fun storedNamesOfCollection(collectionId: Long): List<String>
 
-    // ---------------- Resources ----------------
-
-    @Query(
-        """
-        SELECT * FROM resources
-        WHERE collectionId = :collectionId AND deletedAt IS NULL
-        ORDER BY createdAt ASC, id ASC
-        """
-    )
+    // ---- Resources ----
+    @Query("SELECT * FROM resources WHERE collectionId = :collectionId AND deletedAt IS NULL ORDER BY createdAt ASC, id ASC")
     fun observeResources(collectionId: Long): Flow<List<Resource>>
 
     @Query("SELECT * FROM resources WHERE id = :id")
     suspend fun getResource(id: Long): Resource?
 
-    @Query(
-        """
-        SELECT r.* FROM resources r
-        INNER JOIN collections c ON r.collectionId = c.id
-        INNER JOIN subjects s ON c.subjectId = s.id
-        WHERE r.deletedAt IS NOT NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL
-        ORDER BY r.deletedAt DESC
-        """
-    )
+    @Query("SELECT r.* FROM resources r INNER JOIN collections c ON r.collectionId = c.id INNER JOIN subjects s ON c.subjectId = s.id WHERE r.deletedAt IS NOT NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL ORDER BY r.deletedAt DESC")
     fun observeTrashedResources(): Flow<List<Resource>>
 
-    @Query(
-        """
-        SELECT r.* FROM resources r
-        INNER JOIN collections c ON r.collectionId = c.id
-        INNER JOIN subjects s ON c.subjectId = s.id
-        WHERE r.deletedAt IS NOT NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL
-        ORDER BY r.deletedAt DESC
-        """
-    )
+    @Query("SELECT r.* FROM resources r INNER JOIN collections c ON r.collectionId = c.id INNER JOIN subjects s ON c.subjectId = s.id WHERE r.deletedAt IS NOT NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL ORDER BY r.deletedAt DESC")
     suspend fun trashedResources(): List<Resource>
 
     @Insert
@@ -448,8 +293,7 @@ interface LibraryDao {
     )
     fun observeRecent(): Flow<RecentResource?>
 
-    // ---------------- Bookmarks ----------------
-
+    // ---- Bookmarks ----
     @Query("SELECT * FROM bookmarks WHERE resourceId = :resourceId ORDER BY pageIndex ASC")
     fun observeBookmarks(resourceId: Long): Flow<List<Bookmark>>
 
@@ -476,8 +320,7 @@ interface LibraryDao {
     @Query("DELETE FROM bookmarks WHERE id = :id")
     suspend fun deleteBookmark(id: Long)
 
-    // ---------------- Chapters ----------------
-
+    // ---- Chapters ----
     @Query("SELECT * FROM chapters WHERE resourceId = :resourceId ORDER BY startPage ASC, id ASC")
     fun observeChapters(resourceId: Long): Flow<List<Chapter>>
 
@@ -487,55 +330,35 @@ interface LibraryDao {
     @Query("DELETE FROM chapters WHERE id = :id")
     suspend fun deleteChapter(id: Long)
 
-    // ---------------- Search (structure and chapter titles) ----------------
-
-    @Query(
-        """
-        SELECT c.id AS id, c.name AS title, s.name AS subtitle, 0 AS page
-        FROM collections c
-        INNER JOIN subjects s ON c.subjectId = s.id
-        WHERE c.deletedAt IS NULL AND s.deletedAt IS NULL
-          AND c.name LIKE '%' || :q || '%'
-        ORDER BY c.name ASC
-        LIMIT 30
-        """
-    )
+    // ---- Search (structure and chapter titles) ----
+    @Query("SELECT c.id AS id, c.name AS title, s.name AS subtitle, 0 AS page FROM collections c INNER JOIN subjects s ON c.subjectId = s.id WHERE c.deletedAt IS NULL AND s.deletedAt IS NULL AND c.name LIKE '%' || :q || '%' ORDER BY c.name ASC LIMIT 30")
     suspend fun searchCollections(q: String): List<SearchHit>
 
-    @Query(
-        """
-        SELECT r.id AS id, r.name AS title, s.name || ' / ' || c.name AS subtitle, 0 AS page
-        FROM resources r
-        INNER JOIN collections c ON r.collectionId = c.id
-        INNER JOIN subjects s ON c.subjectId = s.id
-        WHERE r.deletedAt IS NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL
-          AND r.name LIKE '%' || :q || '%'
-        ORDER BY r.name ASC
-        LIMIT 30
-        """
-    )
+    @Query("SELECT r.id AS id, r.name AS title, s.name || ' / ' || c.name AS subtitle, 0 AS page FROM resources r INNER JOIN collections c ON r.collectionId = c.id INNER JOIN subjects s ON c.subjectId = s.id WHERE r.deletedAt IS NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL AND r.name LIKE '%' || :q || '%' ORDER BY r.name ASC LIMIT 30")
     suspend fun searchResources(q: String): List<SearchHit>
 
-    @Query(
-        """
-        SELECT ch.resourceId AS id, ch.title AS title, r.name AS subtitle,
-               ch.startPage AS page
-        FROM chapters ch
-        INNER JOIN resources r ON ch.resourceId = r.id
-        INNER JOIN collections c ON r.collectionId = c.id
-        INNER JOIN subjects s ON c.subjectId = s.id
-        WHERE r.deletedAt IS NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL
-          AND ch.title LIKE '%' || :q || '%'
-        ORDER BY ch.title ASC
-        LIMIT 30
-        """
-    )
+    @Query("SELECT ch.resourceId AS id, ch.title AS title, r.name AS subtitle, ch.startPage AS page FROM chapters ch INNER JOIN resources r ON ch.resourceId = r.id INNER JOIN collections c ON r.collectionId = c.id INNER JOIN subjects s ON c.subjectId = s.id WHERE r.deletedAt IS NULL AND c.deletedAt IS NULL AND s.deletedAt IS NULL AND ch.title LIKE '%' || :q || '%' ORDER BY ch.title ASC LIMIT 30")
     suspend fun searchChapters(q: String): List<SearchHit>
 }
 
-// ===========================================================================
 // Database
-// ===========================================================================
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE collections ADD COLUMN useSections INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE resources ADD COLUMN sectionId INTEGER")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS sections (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "collectionId INTEGER NOT NULL, " +
+                "sectionNo INTEGER NOT NULL, " +
+                "name TEXT NOT NULL, " +
+                "createdAt INTEGER NOT NULL, " +
+                "FOREIGN KEY(collectionId) REFERENCES collections(id) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_sections_collectionId ON sections (collectionId)")
+    }
+}
 
 @Database(
     entities = [
@@ -543,13 +366,17 @@ interface LibraryDao {
         StudyCollection::class,
         Resource::class,
         Bookmark::class,
-        Chapter::class
+        Chapter::class,
+        Highlight::class,
+        Section::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
+    abstract fun highlightDao(): HighlightDao
+    abstract fun sectionDao(): SectionDao
 
     companion object {
         @Volatile
@@ -557,13 +384,9 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "reading_table.db"
-                )
-                    // Development stage only: any version change recreates the tables.
-                    // Real migrations replace this before the app holds data that matters.
+                instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "reading_table.db")
+                    .addMigrations(MIGRATION_4_5)
+                    // Only used when no migration exists (for example 3 to 5).
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { instance = it }
@@ -572,10 +395,7 @@ abstract class AppDatabase : RoomDatabase() {
     }
 }
 
-// ===========================================================================
 // Repository (database + app-private file storage)
-// ===========================================================================
-
 class LibraryRepository(private val context: Context, private val db: AppDatabase) {
 
     private val dao = db.libraryDao()
@@ -589,12 +409,10 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
 
     private fun cleanName(name: String): String = name.trim().replace(Regex("\\s+"), " ")
 
-    // ---------------- Observing ----------------
-
+    // ---- Observing ----
     fun subjectSummaries(): Flow<List<SubjectSummary>> = dao.observeSubjectSummaries()
     fun subject(id: Long): Flow<Subject?> = dao.observeSubject(id)
-    fun collections(subjectId: Long): Flow<List<CollectionSummary>> =
-        dao.observeCollectionSummaries(subjectId)
+    fun collections(subjectId: Long): Flow<List<CollectionSummary>> = dao.observeCollectionSummaries(subjectId)
     fun collection(id: Long): Flow<StudyCollection?> = dao.observeCollection(id)
     fun resources(collectionId: Long): Flow<List<Resource>> = dao.observeResources(collectionId)
     fun recent(): Flow<RecentResource?> = dao.observeRecent()
@@ -607,8 +425,7 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
 
     suspend fun getResource(id: Long): Resource? = dao.getResource(id)
 
-    // ---------------- Subjects ----------------
-
+    // ---- Subjects ----
     suspend fun createSubject(name: String, colorIndex: Int): Boolean {
         val clean = cleanName(name)
         if (clean.isEmpty()) return false
@@ -617,9 +434,7 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
                 false
             } else {
                 val next = dao.maxSubjectOrder() + 1
-                dao.insertSubject(
-                    Subject(name = clean, colorIndex = colorIndex, sortOrder = next, createdAt = now())
-                )
+                dao.insertSubject(Subject(name = clean, colorIndex = colorIndex, sortOrder = next, createdAt = now()))
                 true
             }
         }
@@ -638,18 +453,14 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
         }
     }
 
-    suspend fun trashSubject(id: Long) {
-        dao.setSubjectDeleted(id, now())
-    }
+    suspend fun trashSubject(id: Long) { dao.setSubjectDeleted(id, now()) }
 
     suspend fun restoreSubject(id: Long) {
         db.withTransaction {
             val subject = dao.getSubject(id)
             if (subject != null) {
                 var name = subject.name
-                while (dao.countActiveSubjectsByName(name, id) > 0) {
-                    name = "$name (restored)"
-                }
+                while (dao.countActiveSubjectsByName(name, id) > 0) name = "$name (restored)"
                 if (name != subject.name) dao.renameSubject(id, name)
                 val next = dao.maxSubjectOrder() + 1
                 dao.setSubjectOrder(id, next)
@@ -679,16 +490,13 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
             if (from >= 0 && to >= 0 && to < list.size) {
                 val item = list.removeAt(from)
                 list.add(to, item)
-                list.forEachIndexed { index, subject ->
-                    dao.setSubjectOrder(subject.id, index)
-                }
+                list.forEachIndexed { index, subject -> dao.setSubjectOrder(subject.id, index) }
             }
         }
     }
 
-    // ---------------- Collections ----------------
-
-    suspend fun createCollection(subjectId: Long, name: String): Boolean {
+    // ---- Collections ----
+    suspend fun createCollection(subjectId: Long, name: String, useSections: Boolean = false): Boolean {
         val clean = cleanName(name)
         if (clean.isEmpty()) return false
         return db.withTransaction {
@@ -701,7 +509,8 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
                         subjectId = subjectId,
                         name = clean,
                         sortOrder = next,
-                        createdAt = now()
+                        createdAt = now(),
+                        useSections = useSections
                     )
                 )
                 true
@@ -725,18 +534,14 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
         }
     }
 
-    suspend fun trashCollection(id: Long) {
-        dao.setCollectionDeleted(id, now())
-    }
+    suspend fun trashCollection(id: Long) { dao.setCollectionDeleted(id, now()) }
 
     suspend fun restoreCollection(id: Long) {
         db.withTransaction {
             val collection = dao.getCollection(id)
             if (collection != null) {
                 var name = collection.name
-                while (dao.countActiveCollectionsByName(collection.subjectId, name, id) > 0) {
-                    name = "$name (restored)"
-                }
+                while (dao.countActiveCollectionsByName(collection.subjectId, name, id) > 0) name = "$name (restored)"
                 if (name != collection.name) dao.renameCollection(id, name)
                 dao.setCollectionDeleted(id, null)
             }
@@ -754,20 +559,15 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
         deleteFiles(files)
     }
 
-    // ---------------- Resources ----------------
-
+    // ---- Resources ----
     suspend fun renameResource(id: Long, name: String) {
         val clean = cleanName(name)
         if (clean.isNotEmpty()) dao.renameResource(id, clean)
     }
 
-    suspend fun trashResource(id: Long) {
-        dao.setResourceDeleted(id, now())
-    }
+    suspend fun trashResource(id: Long) { dao.setResourceDeleted(id, now()) }
 
-    suspend fun restoreResource(id: Long) {
-        dao.setResourceDeleted(id, null)
-    }
+    suspend fun restoreResource(id: Long) { dao.setResourceDeleted(id, null) }
 
     suspend fun deleteResourceForever(id: Long) {
         val file = dao.storedNameOfResource(id)
@@ -786,25 +586,22 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
     }
 
     private suspend fun deleteFiles(names: List<String>) {
-        withContext(Dispatchers.IO) {
-            names.forEach { File(storageDir, it).delete() }
-        }
+        withContext(Dispatchers.IO) { names.forEach { File(storageDir, it).delete() } }
     }
 
-    // ---------------- Importing (Storage Access Framework) ----------------
-
-    suspend fun importFiles(collectionId: Long, uris: List<Uri>): ImportResult {
+    // ---- Importing (Storage Access Framework) ----
+    suspend fun importFiles(collectionId: Long, sectionId: Long?, uris: List<Uri>): ImportResult {
         return withContext(Dispatchers.IO) {
             var imported = 0
             var failed = 0
             for (uri in uris) {
-                if (importOne(collectionId, uri)) imported++ else failed++
+                if (importOne(collectionId, sectionId, uri)) imported++ else failed++
             }
             ImportResult(imported, failed)
         }
     }
 
-    private suspend fun importOne(collectionId: Long, uri: Uri): Boolean {
+    private suspend fun importOne(collectionId: Long, sectionId: Long?, uri: Uri): Boolean {
         val resolver = context.contentResolver
         val mime = resolver.getType(uri)?.lowercase()
         val kind: String
@@ -834,9 +631,7 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
         try {
             val input = resolver.openInputStream(uri)
             if (input == null) return false
-            input.use { source ->
-                target.outputStream().use { out -> source.copyTo(out) }
-            }
+            input.use { source -> target.outputStream().use { out -> source.copyTo(out) } }
         } catch (e: Exception) {
             target.delete()
             return false
@@ -852,6 +647,7 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
         dao.insertResource(
             Resource(
                 collectionId = collectionId,
+                sectionId = sectionId,
                 name = cleanName(baseName),
                 kind = kind,
                 storedName = storedName,
@@ -885,15 +681,10 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
         return if (options.outWidth > 0 && options.outHeight > 0) 1 else -1
     }
 
-    // ---------------- Reading state ----------------
+    // ---- Reading state ----
+    suspend fun markOpened(resourceId: Long) { dao.setLastOpened(resourceId, now()) }
 
-    suspend fun markOpened(resourceId: Long) {
-        dao.setLastOpened(resourceId, now())
-    }
-
-    suspend fun saveLastPage(resourceId: Long, page: Int) {
-        dao.setLastPage(resourceId, page)
-    }
+    suspend fun saveLastPage(resourceId: Long, page: Int) { dao.setLastPage(resourceId, page) }
 
     suspend fun toggleBookmark(resourceId: Long, page: Int) {
         db.withTransaction {
@@ -901,30 +692,21 @@ class LibraryRepository(private val context: Context, private val db: AppDatabas
             if (existing != null) {
                 dao.deleteBookmark(existing)
             } else {
-                dao.insertBookmark(
-                    Bookmark(resourceId = resourceId, pageIndex = page, createdAt = now())
-                )
+                dao.insertBookmark(Bookmark(resourceId = resourceId, pageIndex = page, createdAt = now()))
             }
         }
     }
 
-    suspend fun deleteBookmark(id: Long) {
-        dao.deleteBookmark(id)
-    }
+    suspend fun deleteBookmark(id: Long) { dao.deleteBookmark(id) }
 
     suspend fun addChapter(resourceId: Long, title: String, startPage: Int) {
         val clean = cleanName(title)
-        if (clean.isNotEmpty()) {
-            dao.insertChapter(Chapter(resourceId = resourceId, title = clean, startPage = startPage))
-        }
+        if (clean.isNotEmpty()) dao.insertChapter(Chapter(resourceId = resourceId, title = clean, startPage = startPage))
     }
 
-    suspend fun deleteChapter(id: Long) {
-        dao.deleteChapter(id)
-    }
+    suspend fun deleteChapter(id: Long) { dao.deleteChapter(id) }
 
-    // ---------------- Search ----------------
-
+    // ---- Search ----
     suspend fun search(query: String): SearchResults {
         val q = query.trim()
         if (q.isEmpty()) return SearchResults(emptyList(), emptyList(), emptyList())

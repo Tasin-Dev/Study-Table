@@ -4,73 +4,36 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 
 val DangerColor = Color(0xFFB3261E)
 val DangerColorDark = Color(0xFFF2B8B5)
 
-// ---------------------------------------------------------------------------
 // Shared building blocks
-// ---------------------------------------------------------------------------
-
 data class MenuAction(val label: String, val onClick: () -> Unit)
 
 @Composable
 fun RowMenu(actions: List<MenuAction>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable { open = true },
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.size(36.dp).clip(CircleShape).clickable { open = true }, contentAlignment = Alignment.Center) {
             AppIcon(AppIconKind.More, Muted, Modifier.size(20.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -88,12 +51,7 @@ fun RowMenu(actions: List<MenuAction>) {
 }
 
 @Composable
-fun PrimaryButton(
-    text: String,
-    icon: AppIconKind?,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
+fun PrimaryButton(text: String, icon: AppIconKind?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(27.dp)
     Row(
         modifier = modifier
@@ -137,17 +95,12 @@ fun FieldBox(
             onValueChange = onValueChange,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            textStyle = TextStyle(
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 16.sp
-            ),
+            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
             cursorBrush = SolidColor(Forest),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) {
-                        Text(placeholder, color = Muted, fontSize = 16.sp)
-                    }
+                    if (value.isEmpty()) Text(placeholder, color = Muted, fontSize = 16.sp)
                     inner()
                 }
             }
@@ -167,20 +120,8 @@ fun DialogFrame(
     content: @Composable () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(22.dp)
-        ) {
-            Text(
-                title,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surface).padding(22.dp)) {
+            Text(title, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface)
             if (subtitle != null) {
                 Spacer(Modifier.height(6.dp))
                 Text(subtitle, color = Muted, fontSize = 14.sp)
@@ -188,20 +129,13 @@ fun DialogFrame(
             Spacer(Modifier.height(16.dp))
             content()
             Spacer(Modifier.height(22.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Cancel",
                     color = Muted,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onDismiss).padding(horizontal = 16.dp, vertical = 12.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 val activeBrush = if (destructive) {
@@ -209,9 +143,7 @@ fun DialogFrame(
                 } else {
                     Brush.verticalGradient(listOf(Forest, DeepForest))
                 }
-                val idleBrush = Brush.verticalGradient(
-                    listOf(Sage.copy(alpha = 0.5f), Sage.copy(alpha = 0.5f))
-                )
+                val idleBrush = Brush.verticalGradient(listOf(Sage.copy(alpha = 0.5f), Sage.copy(alpha = 0.5f)))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
@@ -219,12 +151,7 @@ fun DialogFrame(
                         .clickable(enabled = confirmEnabled, onClick = onConfirm)
                         .padding(horizontal = 24.dp, vertical = 12.dp)
                 ) {
-                    Text(
-                        confirmText,
-                        color = Ivory,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
-                    )
+                    Text(confirmText, color = Ivory, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
             }
         }
@@ -244,8 +171,7 @@ fun TextInputDialog(
 ) {
     var text by rememberSaveable { mutableStateOf(initial) }
     val clean = text.trim()
-    val duplicate = clean.isNotEmpty() &&
-        takenNames.any { it.trim().equals(clean, ignoreCase = true) }
+    val duplicate = clean.isNotEmpty() && takenNames.any { it.trim().equals(clean, ignoreCase = true) }
 
     DialogFrame(
         title = title,
@@ -257,31 +183,17 @@ fun TextInputDialog(
         onConfirm = { onConfirm(clean) }
     ) {
         Column {
-            FieldBox(
-                value = text,
-                onValueChange = { if (it.length <= 60) text = it },
-                placeholder = placeholder
-            )
+            FieldBox(value = text, onValueChange = { if (it.length <= 60) text = it }, placeholder = placeholder)
             if (duplicate) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "This name is already used here.",
-                    color = if (LocalDark.current) DangerColorDark else DangerColor,
-                    fontSize = 13.sp
-                )
+                Text("This name is already used here.", color = if (LocalDark.current) DangerColorDark else DangerColor, fontSize = 13.sp)
             }
         }
     }
 }
 
 @Composable
-fun ConfirmDialog(
-    title: String,
-    message: String,
-    confirmText: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
+fun ConfirmDialog(title: String, message: String, confirmText: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     DialogFrame(
         title = title,
         subtitle = message,
@@ -294,17 +206,9 @@ fun ConfirmDialog(
 }
 
 @Composable
-fun DetailHeader(
-    title: String,
-    subtitle: String,
-    onBack: () -> Unit,
-    trailing: @Composable () -> Unit = {}
-) {
+fun DetailHeader(title: String, subtitle: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
     WaveHeader(GreenHeader) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             HeaderButton(AppIconKind.Back) { onBack() }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -341,13 +245,7 @@ fun ListRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(tint),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(tint), contentAlignment = Alignment.Center) {
             AppIcon(icon, DeepForest, Modifier.size(24.dp))
         }
         Spacer(Modifier.width(14.dp))
@@ -363,11 +261,7 @@ fun ListRow(
             )
             Text(subtitle, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (menu.isNotEmpty()) {
-            RowMenu(menu)
-        } else {
-            AppIcon(AppIconKind.Chevron, Muted, Modifier.size(18.dp))
-        }
+        if (menu.isNotEmpty()) RowMenu(menu) else AppIcon(AppIconKind.Chevron, Muted, Modifier.size(18.dp))
     }
 }
 
@@ -375,44 +269,23 @@ fun countText(n: Int, word: String): String = if (n == 1) "$n $word" else "$n ${
 
 fun formatSize(bytes: Long): String {
     val kb = bytes / 1024.0
-    return if (kb < 1024) {
-        String.format("%.0f KB", kb)
-    } else {
-        String.format("%.1f MB", kb / 1024.0)
-    }
+    return if (kb < 1024) String.format("%.0f KB", kb) else String.format("%.1f MB", kb / 1024.0)
 }
 
-// ---------------------------------------------------------------------------
 // Subject screen: its collections
-// ---------------------------------------------------------------------------
 @Composable
-fun SubjectScreen(
-    vm: LibraryViewModel,
-    subjectId: Long,
-    onBack: () -> Unit,
-    onOpenCollection: (Long) -> Unit
-) {
+fun SubjectScreen(vm: LibraryViewModel, subjectId: Long, onBack: () -> Unit, onOpenCollection: (Long) -> Unit) {
     val subjectFlow = remember(subjectId) { vm.subject(subjectId) }
     val collectionFlow = remember(subjectId) { vm.collections(subjectId) }
     val subject by subjectFlow.collectAsState(initial = null)
     val collections by collectionFlow.collectAsState(initial = null)
-
     var showCreate by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<CollectionSummary?>(null) }
     var deleting by remember { mutableStateOf<CollectionSummary?>(null) }
-
     val list = collections ?: emptyList()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        DetailHeader(
-            title = subject?.name ?: "",
-            subtitle = "Collections",
-            onBack = onBack
-        )
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        DetailHeader(title = subject?.name ?: "", subtitle = "Collections", onBack = onBack)
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             val current = collections
             if (current != null && current.isEmpty()) {
@@ -431,6 +304,9 @@ fun SubjectScreen(
                     onClick = { onOpenCollection(collection.id) },
                     menu = listOf(
                         MenuAction("Rename") { renaming = collection },
+                        MenuAction(if (collection.useSections) "Turn off sections" else "Turn on sections") {
+                            vm.setUseSections(collection.id, !collection.useSections)
+                        },
                         MenuAction("Move to Trash") { deleting = collection }
                     )
                 )
@@ -443,16 +319,11 @@ fun SubjectScreen(
     }
 
     if (showCreate) {
-        TextInputDialog(
-            title = "New collection",
-            subtitle = "For example: Lecture notes",
-            initial = "",
-            placeholder = "Collection name",
-            confirmText = "Create",
+        CreateCollectionDialog(
             takenNames = list.map { it.name },
             onDismiss = { showCreate = false },
-            onConfirm = { name ->
-                vm.createCollection(subjectId, name)
+            onCreate = { name, useSections ->
+                vm.createCollection(subjectId, name, useSections)
                 showCreate = false
             }
         )
@@ -488,28 +359,18 @@ fun SubjectScreen(
     }
 }
 
-// ---------------------------------------------------------------------------
 // Collection screen: its resources, with import
-// ---------------------------------------------------------------------------
 @Composable
-fun CollectionScreen(
-    vm: LibraryViewModel,
-    collectionId: Long,
-    onBack: () -> Unit,
-    onOpenReader: (Long) -> Unit
-) {
+fun CollectionScreen(vm: LibraryViewModel, collectionId: Long, onBack: () -> Unit, onOpenReader: (Long) -> Unit) {
     val context = LocalContext.current
     val collectionFlow = remember(collectionId) { vm.collection(collectionId) }
     val resourceFlow = remember(collectionId) { vm.resources(collectionId) }
     val collection by collectionFlow.collectAsState(initial = null)
     val resources by resourceFlow.collectAsState(initial = null)
-
     var renaming by remember { mutableStateOf<Resource?>(null) }
     var deleting by remember { mutableStateOf<Resource?>(null) }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             vm.importFiles(collectionId, uris) { result ->
                 val message = if (result.failed == 0) {
@@ -524,16 +385,8 @@ fun CollectionScreen(
 
     val list = resources ?: emptyList()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        DetailHeader(
-            title = collection?.name ?: "",
-            subtitle = "Resources",
-            onBack = onBack
-        )
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        DetailHeader(title = collection?.name ?: "", subtitle = "Resources", onBack = onBack)
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             val current = resources
             if (current != null && current.isEmpty()) {
@@ -545,11 +398,7 @@ fun CollectionScreen(
             }
             list.forEach { resource ->
                 val typeLabel = if (resource.kind == "pdf") "PDF" else "Image"
-                val progress = if (resource.lastOpenedAt != null && resource.pageCount > 1) {
-                    "  \u2022  Page ${resource.lastPage + 1}"
-                } else {
-                    ""
-                }
+                val progress = if (resource.lastOpenedAt != null && resource.pageCount > 1) "  \u2022  Page ${resource.lastPage + 1}" else ""
                 ListRow(
                     title = resource.name,
                     subtitle = "$typeLabel  \u2022  ${countText(resource.pageCount, "page")}  \u2022  ${formatSize(resource.sizeBytes)}$progress",
@@ -565,9 +414,7 @@ fun CollectionScreen(
             }
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Import files", AppIconKind.Cloud) {
-                picker.launch(
-                    arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp")
-                )
+                picker.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
             }
             Spacer(Modifier.height(130.dp))
         }
@@ -604,19 +451,12 @@ fun CollectionScreen(
     }
 }
 
-// ---------------------------------------------------------------------------
 // Trash
-// ---------------------------------------------------------------------------
 private data class TrashTarget(val type: String, val id: Long, val name: String)
 
 @Composable
 private fun TrashRow(title: String, kind: String, onRestore: () -> Unit, onDelete: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glass(RoundedCornerShape(18.dp))
-            .padding(14.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(14.dp)) {
         Text(
             title,
             fontFamily = FontFamily.Serif,
@@ -634,10 +474,7 @@ private fun TrashRow(title: String, kind: String, onRestore: () -> Unit, onDelet
                 color = if (LocalDark.current) Emerald else Forest,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onRestore)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onRestore).padding(horizontal = 12.dp, vertical = 8.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -645,10 +482,7 @@ private fun TrashRow(title: String, kind: String, onRestore: () -> Unit, onDelet
                 color = if (LocalDark.current) DangerColorDark else DangerColor,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onDelete)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onDelete).padding(horizontal = 12.dp, vertical = 8.dp)
             )
         }
     }
@@ -662,21 +496,12 @@ fun TrashScreen(vm: LibraryViewModel, onBack: () -> Unit) {
     val subjects by subjectFlow.collectAsState(initial = emptyList())
     val collections by collectionFlow.collectAsState(initial = emptyList())
     val resources by resourceFlow.collectAsState(initial = emptyList())
-
     var target by remember { mutableStateOf<TrashTarget?>(null) }
     var confirmEmpty by remember { mutableStateOf(false) }
     val isEmpty = subjects.isEmpty() && collections.isEmpty() && resources.isEmpty()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        DetailHeader(
-            title = "Trash",
-            subtitle = "Deleted items wait here until you remove them",
-            onBack = onBack
-        )
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        DetailHeader(title = "Trash", subtitle = "Deleted items wait here until you remove them", onBack = onBack)
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             if (isEmpty) {
                 EmptyCard(title = "Trash is empty", text = "Nothing has been deleted.")
